@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Echoes of Glory | 巴西五星传奇</title>
+    
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Noto+Serif+SC:wght@300;700;900&family=Playfair+Display:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Three.js & Plugins -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/lil-gui@0.19.1/dist/lil-gui.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <style>
+        :root {
+            --accent-gold: #ffcc00;
+            --accent-red: #aa2222;
+            --text-gray: #888;
+            --deep-bg: #000000;
+        }
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: var(--deep-bg);
+            color: #e0e0e0;
+            font-family: 'Noto Serif SC', serif;
+            cursor: grab; /* 提示用户可以拖拽 */
+        }
+        body:active {
+            cursor: grabbing;
+        }
+
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+        
+        /* --- UI LAYOUT --- */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            pointer-events: none; /* 关键：允许鼠标穿透整个 UI 层 */
+            display: grid;
+            grid-template-columns: 35% 65%;
+            padding: 4rem;
+            box-sizing: border-box;
+        }
+
+        .info-col {
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-start;
+            gap: 2rem;
+            position: relative;
+            pointer-events: none; /* 容器本身不阻挡 */
+        }
+
+        /* 只有具体的文字和按钮才响应鼠标，其他区域交给 Three.js */
+        .slide-number, .main-title, .sub-title, .poetry-text {
+            pointer-events: auto; 
+            user-select: none; /* 防止拖拽时意外选中文字 */
+        }
+
+        .slide-number {
+            font-family: 'Cinzel', serif;
+            color: var(--accent-red);
+            font-size: 0.9rem;
+            letter-spacing: 2px;
+            font-weight: bold;
+            border-bottom: 1px solid #333;
+            padding-bottom: 10px;
+            width: 50px;
+        }
+
+        .main-title {
+            font-family: 'Noto Serif SC', serif;
+            font-size: 5rem;
+            font-weight: 900;
+            line-height: 1;
+            color: #fff;
+            margin-bottom: 0.5rem;
+            letter-spacing: -2px;
+            text-shadow: 0 0 30px rgba(255,255,255,0.1);
+        }
+
+        .sub-title {
+            font-family: 'Cinzel', serif;
+            font-size: 1.2rem;
+            letter-spacing: 0.4em;
+            color: #888;
+            text-transform: uppercase;
+            margin-left: 5px;
+        }
+
+        .vertical-desc-box {
+            margin-top: 4rem;
+            display: flex;
+            gap: 2rem;
+            align-items: flex-start;
+        }
+
+        .seal {
+            width: 50px;
+            height: 50px;
+            background-color: var(--accent-red);
+            color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Noto Serif SC', serif;
+            font-weight: bold;
+            font-size: 1.2rem;
+            border-radius: 4px;
+            box-shadow: 0 0 10px rgba(170, 34, 34, 0.5);
+            writing-mode: vertical-rl;
+            padding: 5px;
+            pointer-events: auto; /* 按钮必须可点击 */
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        .seal:hover { transform: scale(1.05); }
+
+        .poetry-text {
+            writing-mode: vertical-rl;
+            text-orientation: mixed;
+            font-family: 'Noto Serif SC', serif;
+            font-size: 1rem;
+            line-height: 2;
+            letter-spacing: 0.3em;
+            color: #aaa;
+            height: 200px;
+        }
+
+        .visual-col {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+            align-items: flex-end;
+            pointer-events: none;
+        }
+
+        .audio-tag {
+            text-align: right;
+            margin-bottom: 2rem;
+            pointer-events: auto;
+        }
+        .audio-title {
+            font-family: 'sans-serif';
+            font-weight: bold;
+            font-size: 1.2rem;
+            color: #fff;
+        }
+        .audio-sub {
+            font-family: 'sans-serif';
+            font-size: 0.8rem;
+            color: #666;
+            letter-spacing: 1px;
+        }
+
+        .controls-bar {
+            position: absolute;
+            bottom: 3rem;
+            left: 4rem;
+            display: flex;
+            gap: 20px;
+            pointer-events: auto; /* 底部控制条需要交互 */
+            align-items: center;
+        }
+
+        .ctrl-btn {
+            background: transparent;
+            border: 1px solid #444;
+            color: #666;
+            padding: 8px 16px;
+            font-size: 0.7rem;
+            font-family: 'Cinzel', serif;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+        .ctrl-btn:hover, .ctrl-btn.active {
+            border-color: #fff;
+            color: #fff;
+        }
+
+        .progress-bar {
+            width: 100px;
+            height: 2px;
+            background: #222;
+            position: relative;
+        }
+        .progress-fill {
+            position: absolute;
+            left: 0;
+            top: 0;
+            height: 100%;
+            width: 0%;
+            background: var(--accent-red);
+            transition: width 0.1s linear;
+        }
+
+        #loader {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #000;
+            z-index: 100;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: opacity 1s ease-out;
+            pointer-events: none;
+        }
+        .loader-text {
+            font-family: 'Cinzel', serif;
+            letter-spacing: 5px;
+            color: var(--accent-gold);
+            animation: pulse 2s infinite;
+        }
+
+        .hidden-input { display: none; }
+        
+        @media (max-width: 768px) {
+            #ui-layer {
+                grid-template-columns: 1fr;
+                padding: 2rem;
+            }
+            .main-title { font-size: 3rem; }
+            .visual-col { display: none; }
+            .controls-bar { bottom: 2rem; left: 2rem; flex-wrap: wrap;}
+        }
+
+        .lil-gui { 
+            --background-color: rgba(0,0,0,0.8);
+            --title-background-color: #aa2222;
+            --text-color: #aaa;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loader">
+        <div class="loader-text">INITIALIZING HISTORY...</div>
+    </div>
+
+    <div id="ui-layer">
+        <div class="info-col animate-text">
+            <div class="slide-number" id="ui-number">NO.01</div>
+            <div>
+                <div class="main-title" id="ui-title">1958</div>
+                <div class="sub-title" id="ui-subtitle">The Awakening</div>
+            </div>
+            <div class="vertical-desc-box">
+                <div class="seal" id="upload-trigger" title="Upload Custom Image">
+                    上传
+                </div>
+                <div class="poetry-text" id="ui-desc">
+                    贝利横空出世<br>
+                    桑巴初露锋芒
+                </div>
+            </div>
+        </div>
+
+        <div class="visual-col">
+            <div class="audio-tag">
+                <div class="audio-title">High-Definition History</div>
+                <div class="audio-sub">24 bit / 96kHz Reconstructed</div>
+            </div>
+             <button id="btn-record" class="ctrl-btn" style="margin-bottom:10px; border-color: #aa2222; color: #aa2222; pointer-events: auto;">
+                REC VIDEO
+            </button>
+        </div>
+    </div>
+
+    <div class="controls-bar">
+        <button class="ctrl-btn active" id="btn-play">AUTO PLAY</button>
+        <button class="ctrl-btn" id="btn-next">NEXT ERA</button>
+        <div class="progress-bar">
+            <div class="progress-fill" id="progress-fill"></div>
+        </div>
+        <div style="font-family:'Cinzel'; font-size: 0.7rem; color: #444;" id="ui-year-indicator">1958 / 2002</div>
+    </div>
+
+    <input type="file" id="file-input" accept=".png, .jpg, .jpeg, image/*" class="hidden-input">
+    <div id="canvas-container"></div>
+
+    <script>
+        // --- DATA ---
+        const HISTORY_DATA = [
+            {
+                year: '1958',
+                no: 'NO.01',
+                subtitle: 'SWEDEN · THE AWAKENING',
+                desc: '贝利横空出世\n桑巴初露锋芒',
+                colorType: '1958'
+            },
+            {
+                year: '1962',
+                no: 'NO.02',
+                subtitle: 'CHILE · THE DEFENSE',
+                desc: '加林查之舞\n王者再次加冕',
+                colorType: '1962'
+            },
+            {
+                year: '1970',
+                no: 'NO.03',
+                subtitle: 'MEXICO · THE PEAK',
+                desc: '雷米特杯永留\n艺术足球巅峰',
+                colorType: '1970'
+            },
+            {
+                year: '1994',
+                no: 'NO.04',
+                subtitle: 'USA · THE RETURN',
+                desc: '罗马里奥领衔\n点球决战称雄',
+                colorType: '1994'
+            },
+            {
+                year: '2002',
+                no: 'NO.05',
+                subtitle: 'KOREA/JAPAN · THE PENTAGON',
+                desc: '三R组合无敌\n五星荣耀铸成',
+                colorType: '2002'
+            }
+        ];
+
+        // --- SHADERS ---
+        const vertexShader = `
+            uniform float uTime;
+            uniform sampler2D uTexture;
+            uniform float uDisplaceStrength;
+            uniform float uScatter;
+            uniform float uPixelRatio;
+
+            varying vec2 vUv;
+            varying vec4 vColor;
+
+            // Simplex Noise
+            vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+            vec2 mod289(vec2 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+            vec3 permute(vec3 x) { return mod289(((x*34.0)+1.0)*x); }
+            float snoise(vec2 v) {
+                const vec4 C = vec4(0.211324865405187, 0.366025403784439, -0.577350269189626, 0.024390243902439);
+                vec2 i  = floor(v + dot(v, C.yy) );
+                vec2 x0 = v - i + dot(i, C.xx);
+                vec2 i1;
+                i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+                vec4 x12 = x0.xyxy + C.xxzz;
+                x12.xy -= i1;
+                i = mod289(i);
+                vec3 p = permute( permute( i.y + vec3(0.0, i1.y, 1.0 )) + i.x + vec3(0.0, i1.x, 1.0 ));
+                vec3 m = max(0.5 - vec3(dot(x0,x0), dot(x12.xy,x12.xy), dot(x12.zw,x12.zw)), 0.0);
+                m = m*m ;
+                m = m*m ;
+                vec3 x = 2.0 * fract(p * C.www) - 1.0;
+                vec3 h = abs(x) - 0.5;
+                vec3 ox = floor(x + 0.5);
+                vec3 a0 = x - ox;
+                m *= 1.79284291400159 - 0.85373472095314 * ( a0*a0 + h*h );
+                vec3 g;
+                g.x  = a0.x  * x0.x  + h.x  * x0.y;
+                g.yz = a0.yz * x12.xz + h.yz * x12.yw;
+                return 130.0 * dot(m, g);
+            }
+
+            void main() {
+                vUv = uv;
+
+                vec4 texColor = texture2D(uTexture, uv);
+                vColor = texColor;
+                float brightness = (texColor.r + texColor.g + texColor.b) / 3.0;
+
+                vec3 newPos = position;
+
+                // Stronger Organic Flow
+                float noise = snoise(uv * 3.0 + uTime * 0.15); // Faster, bigger noise
+                
+                // Base Wave (always moving even if dark)
+                newPos.z += noise * 8.0; 
+                newPos.x += snoise(uv * 8.0 + uTime * 0.1) * 2.0;
+
+                // Relief Effect (Height based on brightness)
+                float displacement = brightness * uDisplaceStrength;
+                newPos.z += displacement;
+
+                // Scatter Effect
+                vec3 scatterDir = normalize(newPos);
+                scatterDir.x += (noise - 0.5) * 2.0;
+                scatterDir.y += (noise - 0.5) * 2.0;
+                newPos += scatterDir * uScatter * 200.0;
+
+                vec4 mvPosition = modelViewMatrix * vec4(newPos, 1.0);
+                gl_Position = projectionMatrix * mvPosition;
+
+                // Size Dynamic
+                float sizeBase = 2.0 + brightness * 4.0; // Bigger base size
+                gl_PointSize = sizeBase * (300.0 / -mvPosition.z) * uPixelRatio;
+            }
+        `;
+
+        const fragmentShader = `
+            uniform sampler2D uTexture;
+            varying vec2 vUv;
+            varying vec4 vColor;
+
+            void main() {
+                // Soft Circle
+                vec2 coord = gl_PointCoord - vec2(0.5);
+                float dist = length(coord);
+                if(dist > 0.5) discard;
+
+                // Color handling
+                vec3 color = vColor.rgb;
+                float alpha = vColor.a;
+
+                // Force visibility for "dark" texture areas (make them faint gray/white)
+                float emptiness = 1.0 - (color.r + color.g + color.b) / 3.0;
+                if (emptiness > 0.9) {
+                     color = vec3(0.2); // Faint dust color
+                     alpha = 0.3; // Low alpha
+                }
+
+                // Soft edge for particles
+                float alphaShape = 1.0 - smoothstep(0.3, 0.5, dist);
+                
+                gl_FragColor = vec4(color, alpha * alphaShape);
+            }
+        `;
+
+        // --- APP ---
+
+        class App {
+            constructor() {
+                this.container = document.getElementById('canvas-container');
+                this.width = window.innerWidth;
+                this.height = window.innerHeight;
+                this.pixelRatio = Math.min(window.devicePixelRatio, 2);
+
+                this.config = {
+                    particles: 320, 
+                    displaceStrength: 25.0,
+                    scatter: 0.0,
+                    autoPlaySpeed: 5000 
+                };
+
+                this.currentIndex = 0;
+                this.isAutoPlaying = true;
+                this.autoPlayInterval = null;
+
+                this.init();
+                this.initGUI();
+                this.addEvents();
+                this.setupRecording();
+                this.startAutoPlay();
+            }
+
+            init() {
+                this.scene = new THREE.Scene();
+                this.scene.fog = new THREE.FogExp2(0x000000, 0.002);
+
+                this.camera = new THREE.PerspectiveCamera(45, this.width / this.height, 0.1, 1000);
+                this.camera.position.set(0, 0, 140);
+
+                this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+                this.renderer.setSize(this.width, this.height);
+                this.renderer.setPixelRatio(this.pixelRatio);
+                this.renderer.setClearColor(0x000000, 1);
+                this.container.appendChild(this.renderer.domElement);
+
+                // CONTROLS CONFIGURATION FOR MOUSE INTERACTION
+                this.controls = new THREE.OrbitControls(this.camera, this.renderer.domElement);
+                this.controls.enableDamping = true;
+                this.controls.dampingFactor = 0.05; // Smooth drag
+                this.controls.target.set(25, 0, 0); // Offset to look at the particles, not center screen
+                this.controls.autoRotate = true;
+                this.controls.autoRotateSpeed = 0.8;
+                // Allow full control
+                this.controls.enableZoom = true;
+                this.controls.enableRotate = true;
+                this.controls.enablePan = true;
+
+                this.createParticles();
+                this.loadSlide(0);
+                this.hideLoader();
+                this.animate();
+            }
+
+            createParticles() {
+                const size = this.config.particles;
+                const particleCount = size * size;
+
+                const geometry = new THREE.BufferGeometry();
+                const positions = new Float32Array(particleCount * 3);
+                const uvs = new Float32Array(particleCount * 2);
+
+                for (let i = 0; i < size; i++) {
+                    for (let j = 0; j < size; j++) {
+                        const index = (i * size + j);
+                        // Plane 120x120
+                        const x = (j / size - 0.5) * 120;
+                        const y = (i / size - 0.5) * 120;
+                        const z = 0;
+                        positions[index * 3] = x;
+                        positions[index * 3 + 1] = y;
+                        positions[index * 3 + 2] = z;
+                        uvs[index * 2] = j / size;
+                        uvs[index * 2 + 1] = i / size;
+                    }
+                }
+
+                geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+                geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+
+                this.uniforms = {
+                    uTime: { value: 0 },
+                    uTexture: { value: null },
+                    uDisplaceStrength: { value: this.config.displaceStrength },
+                    uScatter: { value: 0.0 },
+                    uPixelRatio: { value: this.pixelRatio }
+                };
+
+                this.material = new THREE.ShaderMaterial({
+                    uniforms: this.uniforms,
+                    vertexShader: vertexShader,
+                    fragmentShader: fragmentShader,
+                    transparent: true,
+                    depthWrite: false,
+                    blending: THREE.AdditiveBlending
+                });
+
+                this.points = new THREE.Points(geometry, this.material);
+                this.points.position.x = 25; 
+                this.scene.add(this.points);
+            }
+
+            // --- IMPROVED GENERATOR ---
+            generateTexture(type) {
+                const size = 1024;
+                const canvas = document.createElement('canvas');
+                canvas.width = size;
+                canvas.height = size;
+                const ctx = canvas.getContext('2d');
+
+                ctx.clearRect(0,0,size,size);
+                
+                // BACKGROUND DUST
+                ctx.fillStyle = '#000';
+                ctx.fillRect(0,0,size,size); 
+                
+                for(let i=0; i<8000; i++) {
+                    ctx.fillStyle = `rgba(255,255,255,${Math.random() * 0.15})`;
+                    const x = Math.random() * size;
+                    const y = Math.random() * size;
+                    ctx.fillRect(x,y, 2, 2);
+                }
+
+                const cx = size / 2;
+                const cy = size / 2;
+                
+                ctx.globalCompositeOperation = 'screen';
+                const randomH = () => (Math.random()-0.5)*400;
+
+                if (type === '1958') {
+                    for(let i=0; i<300; i++) {
+                        ctx.strokeStyle = `hsla(${120 + Math.random()*40}, 100%, 50%, 0.5)`;
+                        ctx.lineWidth = 2 + Math.random()*3;
+                        ctx.beginPath();
+                        ctx.arc(cx + randomH(), cy + randomH(), Math.random()*100, 0, Math.PI*2);
+                        ctx.stroke();
+                    }
+                    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 300);
+                    g.addColorStop(0, 'rgba(255, 215, 0, 0.8)');
+                    g.addColorStop(1, 'rgba(0,0,0,0)');
+                    ctx.fillStyle = g;
+                    ctx.beginPath(); ctx.arc(cx, cy, 300, 0, Math.PI*2); ctx.fill();
+
+                } else if (type === '1962') {
+                    ctx.lineWidth = 4;
+                    for(let i=0; i<1500; i++) {
+                        const angle = 0.05 * i;
+                        const r = 5 + 0.3 * i;
+                        const x = cx + Math.cos(angle) * r;
+                        const y = cy + Math.sin(angle) * r;
+                        ctx.fillStyle = `hsl(${220 + Math.random()*20}, 100%, 60%)`;
+                        ctx.beginPath(); ctx.arc(x, y, 3 + Math.random()*3, 0, Math.PI*2); ctx.fill();
+                    }
+
+                } else if (type === '1970') {
+                    for(let i=0; i<400; i++) {
+                        const angle = Math.random() * Math.PI * 2;
+                        const r = Math.random() * 450;
+                        const hue = Math.random() > 0.5 ? 50 : 120; // Yellow or Green
+                        ctx.fillStyle = `hsla(${hue}, 100%, 60%, 0.8)`;
+                        ctx.beginPath();
+                        ctx.arc(cx + Math.cos(angle)*r, cy + Math.sin(angle)*r, Math.random()*20, 0, Math.PI*2);
+                        ctx.fill();
+                    }
+                    
+                } else if (type === '1994') {
+                    ctx.lineWidth = 30;
+                    ctx.strokeStyle = '#002776'; 
+                    ctx.beginPath(); ctx.arc(cx, cy, 300, 0, Math.PI*2); ctx.stroke();
+                    
+                    ctx.lineWidth = 15;
+                    ctx.strokeStyle = '#fff';
+                    ctx.beginPath(); ctx.arc(cx, cy, 350, 0, Math.PI*2); ctx.stroke();
+
+                    for(let i=0; i<200; i++) {
+                        ctx.fillStyle = '#ffdf00';
+                        ctx.beginPath(); ctx.arc(cx + randomH()/2, cy + randomH()/2, 5, 0, Math.PI*2); ctx.fill();
+                    }
+
+                } else {
+                    for(let i=0; i<5; i++) {
+                        const angle = (i * 2 * Math.PI) / 5 - Math.PI/2;
+                        const x = cx + Math.cos(angle) * 250;
+                        const y = cy + Math.sin(angle) * 250;
+                        
+                        const g = ctx.createRadialGradient(x, y, 10, x, y, 150);
+                        g.addColorStop(0, '#ffdf00');
+                        g.addColorStop(1, 'rgba(0,156,59,0)');
+                        ctx.fillStyle = g;
+                        ctx.beginPath(); ctx.arc(x, y, 120, 0, Math.PI*2); ctx.fill();
+                    }
+                }
+
+                return new THREE.CanvasTexture(canvas);
+            }
+
+            loadSlide(index) {
+                const data = HISTORY_DATA[index];
+                this.animateTextChange(() => {
+                    document.getElementById('ui-number').innerText = data.no;
+                    document.getElementById('ui-title').innerText = data.year;
+                    document.getElementById('ui-subtitle').innerText = data.subtitle;
+                    document.getElementById('ui-desc').innerHTML = data.desc.replace('\n', '<br>');
+                    document.getElementById('ui-year-indicator').innerText = `${data.year} / 2002`;
+                });
+
+                const texture = this.generateTexture(data.colorType);
+                
+                const tl = gsap.timeline();
+                tl.to(this.uniforms.uScatter, { value: 2.5, duration: 1.0, ease: "power2.in" });
+                tl.call(() => { this.uniforms.uTexture.value = texture; });
+                tl.to(this.uniforms.uScatter, { value: 0.0, duration: 2.5, ease: "elastic.out(1, 0.5)" });
+            }
+
+            animateTextChange(callback) {
+                const col = document.querySelector('.info-col');
+                gsap.to(col, { opacity: 0, x: -20, duration: 0.3, onComplete: () => {
+                    callback();
+                    gsap.to(col, { opacity: 1, x: 0, duration: 0.5 });
+                }});
+            }
+
+            startAutoPlay() {
+                if (this.autoPlayInterval) clearInterval(this.autoPlayInterval);
+                const bar = document.getElementById('progress-fill');
+                gsap.fromTo(bar, 
+                    { width: "0%" }, 
+                    { width: "100%", duration: this.config.autoPlaySpeed/1000, ease: "none", repeat: -1 }
+                );
+                this.autoPlayInterval = setInterval(() => { this.nextSlide(); }, this.config.autoPlaySpeed);
+            }
+
+            stopAutoPlay() {
+                if (this.autoPlayInterval) clearInterval(this.autoPlayInterval);
+                this.isAutoPlaying = false;
+                document.getElementById('btn-play').classList.remove('active');
+                gsap.killTweensOf(document.getElementById('progress-fill'));
+                document.getElementById('progress-fill').style.width = "0%";
+            }
+
+            nextSlide() {
+                this.currentIndex = (this.currentIndex + 1) % HISTORY_DATA.length;
+                this.loadSlide(this.currentIndex);
+            }
+
+            initGUI() {
+                const gui = new lil.GUI({ title: 'Visuals' });
+                gui.add(this.config, 'displaceStrength', 0, 50).onChange(v => this.uniforms.uDisplaceStrength.value = v);
+            }
+
+            addEvents() {
+                window.addEventListener('resize', () => {
+                    this.width = window.innerWidth;
+                    this.height = window.innerHeight;
+                    this.camera.aspect = this.width / this.height;
+                    this.camera.updateProjectionMatrix();
+                    this.renderer.setSize(this.width, this.height);
+                });
+                document.getElementById('btn-next').addEventListener('click', () => {
+                    this.stopAutoPlay();
+                    this.nextSlide();
+                });
+                document.getElementById('btn-play').addEventListener('click', () => {
+                    this.isAutoPlaying = !this.isAutoPlaying;
+                    const btn = document.getElementById('btn-play');
+                    if(this.isAutoPlaying) {
+                        btn.classList.add('active');
+                        this.startAutoPlay();
+                    } else {
+                        this.stopAutoPlay();
+                    }
+                });
+                const fileInput = document.getElementById('file-input');
+                document.getElementById('upload-trigger').addEventListener('click', () => fileInput.click());
+                fileInput.addEventListener('change', (e) => {
+                    const file = e.target.files[0];
+                    if(!file) return;
+                    this.stopAutoPlay();
+                    const reader = new FileReader();
+                    reader.onload = (ev) => {
+                        const img = new Image();
+                        img.src = ev.target.result;
+                        img.onload = () => {
+                             const tex = new THREE.Texture(img);
+                             tex.needsUpdate = true;
+                             gsap.to(this.uniforms.uScatter, { value: 1.5, duration: 0.5, yoyo: true, repeat: 1, onRepeat: () => {
+                                 this.uniforms.uTexture.value = tex;
+                             }});
+                        };
+                    };
+                    reader.readAsDataURL(file);
+                });
+            }
+
+            setupRecording() {
+                const btn = document.getElementById('btn-record');
+                let recorder;
+                let chunks = [];
+                let isRecording = false;
+                btn.addEventListener('click', () => {
+                    if (isRecording) {
+                        recorder.stop();
+                        isRecording = false;
+                        btn.style.borderColor = '#aa2222';
+                        btn.style.color = '#aa2222';
+                        btn.innerText = 'REC VIDEO';
+                    } else {
+                        const stream = this.renderer.domElement.captureStream(60);
+                        const mime = MediaRecorder.isTypeSupported('video/webm; codecs=vp9') ? 'video/webm; codecs=vp9' : 'video/webm';
+                        recorder = new MediaRecorder(stream, { mimeType: mime });
+                        recorder.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+                        recorder.onstop = () => {
+                            const blob = new Blob(chunks, { type: mime });
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement('a');
+                            a.href = url;
+                            a.download = `world_cup_history.webm`;
+                            a.click();
+                            chunks = [];
+                        };
+                        recorder.start();
+                        isRecording = true;
+                        btn.style.borderColor = '#ff0000';
+                        btn.style.color = '#ff0000';
+                        btn.innerText = 'STOPPING...';
+                    }
+                });
+            }
+
+            hideLoader() {
+                const loader = document.getElementById('loader');
+                loader.style.opacity = 0;
+                setTimeout(() => loader.style.display = 'none', 1000);
+            }
+
+            animate() {
+                requestAnimationFrame(() => this.animate());
+                const time = performance.now() * 0.001;
+                this.uniforms.uTime.value = time;
+                this.controls.update();
+                this.renderer.render(this.scene, this.camera);
+            }
+        }
+
+        window.onload = () => new App();
+
+    </script>
+</body>
+</html>
